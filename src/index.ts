@@ -166,17 +166,15 @@ function initializeIceberg(
   loadingText.className = "iceberg-viewer__sr-only";
   loadingText.textContent = "Loading iceberg";
   loading.append(loadingBar, loadingText);
-  const fallbackElements = Array.from(host.children)
-    .filter((child): child is HTMLElement => child instanceof HTMLElement)
-    .map((child) => [child, child.hidden] as const);
-  for (const [child] of fallbackElements) child.hidden = true;
+  const fallbackNodes = Array.from(host.childNodes);
+  for (const node of fallbackNodes) node.parentNode?.removeChild(node);
   host.append(canvas, hint, descentPrompt, loading);
   onCleanup(() => {
     canvas.remove();
     hint.remove();
     descentPrompt.remove();
     loading.remove();
-    for (const [child, wasHidden] of fallbackElements) child.hidden = wasHidden;
+    host.append(...fallbackNodes);
   });
 
   const viewSelector = options.viewSelector ? createViewSelector(view, setView) : undefined;
@@ -858,6 +856,7 @@ function initializeIceberg(
   for (const event of activityEvents) host.addEventListener(event, wakeAnimation, { capture: true, passive: true });
   window.addEventListener("popstate", wakeAnimation);
   window.addEventListener("hashchange", wakeAnimation);
+  window.addEventListener("scroll", wakeAnimation, { passive: true });
   // Asset completion can change the scene after an unusually slow load.
   void ready.then(wakeAnimation, () => {});
   onCleanup(() => {
@@ -865,6 +864,7 @@ function initializeIceberg(
     for (const event of activityEvents) host.removeEventListener(event, wakeAnimation, true);
     window.removeEventListener("popstate", wakeAnimation);
     window.removeEventListener("hashchange", wakeAnimation);
+    window.removeEventListener("scroll", wakeAnimation);
   });
 
   return { ready, dispose, availableViews: icebergViews, get view() { return view; }, setView };

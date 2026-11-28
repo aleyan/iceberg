@@ -233,7 +233,7 @@ export function createItemLabels(
       source.setAttribute('aria-label', `Source for ${item.name.replaceAll('`', '')} (opens in a new tab)`);
       const permalink = document.createElement('a');
       permalink.className = 'iceberg-viewer__item-permalink';
-      permalink.href = `#${item.slug}`;
+      permalink.href = itemUrl(item.slug).href;
       permalink.title = 'Copy link';
       permalink.setAttribute('aria-label', `Copy permalink for ${item.name.replaceAll('`', '')}`);
       const linkIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -270,19 +270,42 @@ export function createItemLabels(
       checkPath.setAttribute('d', 'M20 6 9 17l-5-5');
       checkIcon.append(checkPath);
       let copyTimer: ReturnType<typeof setTimeout> | undefined;
+      function markCopied() {
+        permalink.classList.add('is-copied');
+        permalink.title = 'Copied!';
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          permalink.classList.remove('is-copied');
+          permalink.title = 'Copy link';
+        }, 1500);
+      }
+      function copyFallback(text: string) {
+        const input = document.createElement('textarea');
+        input.value = text;
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.append(input);
+        input.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        input.remove();
+        return ok;
+      }
       permalink.addEventListener('click', event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         const url = itemUrl(item.slug).href;
-        void navigator.clipboard?.writeText(url).then(() => {
-          permalink.classList.add('is-copied');
-          permalink.title = 'Copied!';
-          clearTimeout(copyTimer);
-          copyTimer = setTimeout(() => {
-            permalink.classList.remove('is-copied');
-            permalink.title = 'Copy link';
-          }, 1500);
-        }, () => {});
+        if (navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(url).then(markCopied, () => {
+            if (copyFallback(url)) markCopied();
+            else writeUrl(item.slug);
+          });
+        } else if (copyFallback(url)) {
+          markCopied();
+        } else {
+          writeUrl(item.slug);
+        }
       });
       permalink.append(linkIcon, checkIcon);
       footer.append(source, permalink);
@@ -398,7 +421,12 @@ export function createItemLabels(
     window.addEventListener('popstate', restoreUrl);
     window.addEventListener('hashchange', restoreUrl);
   }
+  function onWindowScroll() {
+    if (pinned || preview) dirty = true;
+  }
   window.addEventListener('keydown', onKey);
+  window.addEventListener('scroll', onWindowScroll, { passive: true });
+  window.visualViewport?.addEventListener('scroll', onWindowScroll);
   document.addEventListener('pointerdown', onOutsidePointerDown, true);
   document.addEventListener('pointerup', onOutsidePointerUp, true);
 
@@ -494,6 +522,8 @@ export function createItemLabels(
         window.removeEventListener('hashchange', restoreUrl);
       }
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onWindowScroll);
+      window.visualViewport?.removeEventListener('scroll', onWindowScroll);
       document.removeEventListener('pointerdown', onOutsidePointerDown, true);
       document.removeEventListener('pointerup', onOutsidePointerUp, true);
       layer.remove(); status.remove();

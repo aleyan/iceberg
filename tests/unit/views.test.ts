@@ -38,7 +38,7 @@ test('clicking a hovered preview card pins the item, shows a permalink, and clos
   const details = card.querySelector<HTMLElement>('.iceberg-viewer__item-details')!;
   const title = card.querySelector<HTMLElement>('.iceberg-viewer__item-detail-title')!;
   const permalink = card.querySelector<HTMLAnchorElement>('.iceberg-viewer__item-permalink')!;
-  expect(permalink.getAttribute('href')).toBe(`#${item.slug}`);
+  expect(permalink.getAttribute('href')).toBe(`https://example.com/#${item.slug}`);
   expect(card.querySelector('.iceberg-viewer__item-close')).toBeNull();
   const writeText = mock(async () => {});
   Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText } }, configurable: true });
