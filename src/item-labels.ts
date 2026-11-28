@@ -449,6 +449,14 @@ export function createItemLabels(
         if (mesh) visibilityRay.intersectObject(mesh, true, intersections);
         return intersections.length === 0;
       }
+      let visibleTop = 12;
+      let visibleBottom = height - 12;
+      if (pinned || preview) {
+        const hostTop = host.getBoundingClientRect().top;
+        const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+        visibleTop = Math.max(12, 12 - hostTop);
+        visibleBottom = Math.min(height - 12, viewportHeight - hostTop - 12);
+      }
       for (const label of labels) {
         projected.copy(label.position).project(camera);
         const x = (projected.x + 1) * width / 2;
@@ -467,18 +475,12 @@ export function createItemLabels(
         const halfCard = Math.min(320, width - 32) / 2;
         const cardX = THREE.MathUtils.clamp(x, halfCard + 16, width - halfCard - 16) - x;
         label.element.style.setProperty('--card-offset', `${cardX}px`);
-        const detailHeight = label.details.offsetHeight || label.detailHeight;
-        label.detailHeight = detailHeight;
-        const hostBounds = host.getBoundingClientRect();
-        const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-        const visibleTop = Math.max(12, 12 - hostBounds.top);
-        const visibleBottom = Math.min(height - 12, viewportHeight - hostBounds.top - 12);
         const nameTop = y - 16;
         const preferredTop = nameTop - 12;
         const cardTop = THREE.MathUtils.clamp(
           preferredTop,
           visibleTop,
-          Math.max(visibleTop, visibleBottom - detailHeight),
+          Math.max(visibleTop, visibleBottom - label.detailHeight),
         );
         label.element.style.setProperty('--card-y', `${cardTop - nameTop}px`);
       }
