@@ -245,7 +245,7 @@ test('native touch swipes over descriptions and taps remain usable', async ({ pa
   await settle(page);
   await noScrollbars(page);
   await selectItem(page);
-  await page.locator('canvas').tap({ position: { x: 20, y: 20 } });
+  await page.touchscreen.tap(10, 10);
   await expect(page.locator('.is-pinned')).toHaveCount(0);
 });
 

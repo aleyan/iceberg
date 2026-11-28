@@ -326,11 +326,10 @@ export function createItemLabels(
     });
     narrowArcLayout = view === 'arc' && (host.clientWidth || 1100) <= 600;
     if (narrowArcLayout) {
-      const anchors = labels.map(label => ({ x: label.position.x, y: label.position.y }));
       const maxX = 3.9;
       const minX = 3.65;
       const minY = 1.65;
-      for (let pass = 0; pass < 28; pass++) {
+      for (let pass = 0; pass < 24; pass++) {
         for (let i = 0; i < labels.length; i++) {
           for (let j = i + 1; j < labels.length; j++) {
             const a = labels[i].position;
@@ -339,20 +338,12 @@ export function createItemLabels(
             const dy = a.y - b.y;
             if (Math.abs(dx) >= minX || Math.abs(dy) >= minY) continue;
             const overlapX = minX - Math.abs(dx);
-            const overlapY = minY - Math.abs(dy);
             const dirX = dx === 0 ? (i % 2 === 0 ? -1 : 1) : Math.sign(dx);
-            const dirY = dy === 0 ? (i < j ? 1 : -1) : Math.sign(dy);
             const pushX = Math.min(overlapX * 0.55, 0.7);
-            const pushY = Math.min(overlapY * 0.35, 0.25);
             a.x = THREE.MathUtils.clamp(a.x + dirX * pushX, center.x - maxX, center.x + maxX);
             b.x = THREE.MathUtils.clamp(b.x - dirX * pushX, center.x - maxX, center.x + maxX);
-            a.y = THREE.MathUtils.clamp(a.y + dirY * pushY, anchors[i].y - 2.0, anchors[i].y + 2.0);
-            b.y = THREE.MathUtils.clamp(b.y - dirY * pushY, anchors[j].y - 2.0, anchors[j].y + 2.0);
           }
         }
-      }
-      for (const label of labels) {
-        label.element.dataset.worldY = String(label.position.y);
       }
     }
     setVerticalRange(

@@ -332,7 +332,6 @@
 
   .iceberg-viewer[data-iceberg-view="arc"] .iceberg-viewer__item-name {
     padding: 4px;
-    font-size: 11.5px;
     line-height: 1.25;
   }
 
