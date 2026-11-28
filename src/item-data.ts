@@ -67,9 +67,17 @@ export function arrangeItems(
   });
 }
 
-export function slugFromQuery(search: string, knownSlugs: Set<string>) {
+export function slugFromQuery(search: string, knownSlugs: Set<string>, hash = '') {
   const params = new URLSearchParams(search);
   if (params.has('item')) return params.get('item');
   // Also accept the compact ?some-item-slug form.
-  return [...params].find(([key, value]) => !value && knownSlugs.has(key))?.[0] ?? null;
+  const querySlug = [...params].find(([key, value]) => !value && knownSlugs.has(key))?.[0];
+  if (querySlug) return querySlug;
+  if (!hash.startsWith('#') || hash.length < 2) return null;
+  try {
+    const fragment = decodeURIComponent(hash.slice(1));
+    return knownSlugs.has(fragment) ? fragment : null;
+  } catch {
+    return null;
+  }
 }

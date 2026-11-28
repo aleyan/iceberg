@@ -6,6 +6,7 @@ type TextLabel = { button: HTMLButtonElement; position: THREE.Vector3; width: nu
 export function createItemText(scene: THREE.Scene) {
   let mesh: THREE.InstancedMesh | undefined;
   let texture: THREE.CanvasTexture | undefined;
+  let hiddenIndex = -1;
   const viewport = new THREE.Vector2();
 
   function disposeMesh() {
@@ -101,29 +102,38 @@ export function createItemText(scene: THREE.Scene) {
       geometry.setAttribute('labelSize', new THREE.InstancedBufferAttribute(new Float32Array(sizes), 2));
       geometry.setAttribute('labelOffset', new THREE.InstancedBufferAttribute(new Float32Array(offsets), 1));
       const material = new THREE.ShaderMaterial({
-        uniforms: { uAtlas: { value: texture }, uViewport: { value: viewport } },
+        uniforms: {
+          uAtlas: { value: texture },
+          uViewport: { value: viewport },
+          uHiddenIndex: { value: hiddenIndex },
+        },
         transparent: true,
         depthTest: true,
         depthWrite: false,
         toneMapped: false,
         vertexShader: /* glsl */ `
           uniform vec2 uViewport;
+          uniform float uHiddenIndex;
           attribute vec4 atlasRect;
           attribute vec2 labelSize;
           attribute float labelOffset;
           varying vec2 vAtlasUv;
+          varying float vVisible;
           void main() {
             vec4 anchor = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
             vec2 pixels = position.xy * labelSize + vec2(0., labelOffset);
             gl_Position = anchor;
             gl_Position.xy += pixels * 2. / uViewport * anchor.w;
             vAtlasUv = atlasRect.xy + uv * atlasRect.zw;
+            vVisible = abs(float(gl_InstanceID) - uHiddenIndex) < 0.5 ? 0.0 : 1.0;
           }
         `,
         fragmentShader: /* glsl */ `
           uniform sampler2D uAtlas;
           varying vec2 vAtlasUv;
+          varying float vVisible;
           void main() {
+            if (vVisible < 0.5) discard;
             gl_FragColor = texture2D(uAtlas, vAtlasUv);
             if (gl_FragColor.a < 0.02) discard;
             #include <colorspace_fragment>
@@ -137,6 +147,10 @@ export function createItemText(scene: THREE.Scene) {
       mesh.renderOrder = 6;
       mesh.name = 'Iceberg item names';
       scene.add(mesh);
+    },
+    setHiddenIndex(index: number) {
+      hiddenIndex = index;
+      if (mesh) (mesh.material as THREE.ShaderMaterial).uniforms.uHiddenIndex.value = index;
     },
     resize(width: number, height: number) { viewport.set(width, height); },
     dispose: disposeMesh,

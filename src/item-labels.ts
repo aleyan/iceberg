@@ -58,6 +58,7 @@ export function createItemLabels(
   status.hidden = true;
   const items = [...sourceItems];
   let labels: Label[] = [];
+  let narrowArcLayout = false;
   let mesh: THREE.Object3D | undefined;
   let bounds: THREE.Box3 | undefined;
   let waterLevel = 0;
@@ -106,6 +107,8 @@ export function createItemLabels(
 
   function updateExpansion() {
     const active = pinned ?? preview;
+    const activeIndex = active ? labels.findIndex(label => label.item.slug === active) : -1;
+    text.setHiddenIndex(activeIndex);
     for (const label of labels) {
       const expanded = label.item.slug === active;
       label.element.classList.toggle('is-pinned', label.item.slug === pinned);
@@ -118,12 +121,17 @@ export function createItemLabels(
     dirty = true;
   }
 
+  function itemUrl(slug: string | null) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('item');
+    for (const item of items) if (url.searchParams.get(item.slug) === '') url.searchParams.delete(item.slug);
+    url.hash = slug ? `#${slug}` : '';
+    return url;
+  }
+
   function writeUrl(slug: string | null) {
     if (!options.syncUrl) return;
-    const url = new URL(window.location.href);
-    for (const item of items) if (url.searchParams.get(item.slug) === '') url.searchParams.delete(item.slug);
-    if (slug) url.searchParams.set('item', slug);
-    else url.searchParams.delete('item');
+    const url = itemUrl(slug);
     if (url.href !== window.location.href) history.pushState(null, '', url);
   }
 
@@ -138,7 +146,7 @@ export function createItemLabels(
   function restoreUrl() {
     if (!labels.length) return;
     const slug = options.syncUrl
-      ? slugFromQuery(location.search, new Set(items.map(item => item.slug)))
+      ? slugFromQuery(location.search, new Set(items.map(item => item.slug)), location.hash)
       : options.initialItem ?? null;
     const label = labels.find(label => label.item.slug === slug);
     pinned = label?.item.slug ?? null;
@@ -223,15 +231,61 @@ export function createItemLabels(
       source.rel = 'noopener noreferrer';
       source.textContent = 'Read source';
       source.setAttribute('aria-label', `Source for ${item.name.replaceAll('`', '')} (opens in a new tab)`);
-      const dismiss = document.createElement('button');
-      dismiss.type = 'button';
-      dismiss.className = 'iceberg-viewer__item-close';
-      dismiss.textContent = 'Close';
-      dismiss.addEventListener('click', () => {
-        close();
-        host.querySelector('canvas')?.focus({ preventScroll: true });
+      const permalink = document.createElement('a');
+      permalink.className = 'iceberg-viewer__item-permalink';
+      permalink.href = `#${item.slug}`;
+      permalink.title = 'Copy link';
+      permalink.setAttribute('aria-label', `Copy permalink for ${item.name.replaceAll('`', '')}`);
+      const linkIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      linkIcon.classList.add('iceberg-viewer__item-permalink-icon');
+      linkIcon.setAttribute('viewBox', '0 0 24 24');
+      linkIcon.setAttribute('width', '16');
+      linkIcon.setAttribute('height', '16');
+      linkIcon.setAttribute('fill', 'none');
+      linkIcon.setAttribute('stroke', 'currentColor');
+      linkIcon.setAttribute('stroke-width', '2');
+      linkIcon.setAttribute('stroke-linecap', 'round');
+      linkIcon.setAttribute('stroke-linejoin', 'round');
+      linkIcon.setAttribute('aria-hidden', 'true');
+      for (const d of [
+        'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
+        'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+      ]) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        linkIcon.append(path);
+      }
+      const checkIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      checkIcon.classList.add('iceberg-viewer__item-permalink-check');
+      checkIcon.setAttribute('viewBox', '0 0 24 24');
+      checkIcon.setAttribute('width', '16');
+      checkIcon.setAttribute('height', '16');
+      checkIcon.setAttribute('fill', 'none');
+      checkIcon.setAttribute('stroke', 'currentColor');
+      checkIcon.setAttribute('stroke-width', '2');
+      checkIcon.setAttribute('stroke-linecap', 'round');
+      checkIcon.setAttribute('stroke-linejoin', 'round');
+      checkIcon.setAttribute('aria-hidden', 'true');
+      const checkPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      checkPath.setAttribute('d', 'M20 6 9 17l-5-5');
+      checkIcon.append(checkPath);
+      let copyTimer: ReturnType<typeof setTimeout> | undefined;
+      permalink.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const url = itemUrl(item.slug).href;
+        void navigator.clipboard?.writeText(url).then(() => {
+          permalink.classList.add('is-copied');
+          permalink.title = 'Copied!';
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => {
+            permalink.classList.remove('is-copied');
+            permalink.title = 'Copy link';
+          }, 1500);
+        }, () => {});
       });
-      footer.append(source, dismiss);
+      permalink.append(linkIcon, checkIcon);
+      footer.append(source, permalink);
       details.append(title, description, footer);
       element.append(button, details);
       element.addEventListener('pointerenter', event => {
@@ -248,9 +302,19 @@ export function createItemLabels(
       element.addEventListener('focusout', event => {
         if (!element.contains(event.relatedTarget as Node) && !pinned) { preview = null; updateExpansion(); }
       });
+      function pinItem() {
+        pinned = item.slug;
+        preview = null;
+        writeUrl(pinned);
+        updateExpansion();
+      }
       button.addEventListener('click', () => {
         if (pinned === item.slug) close();
-        else { pinned = item.slug; preview = null; writeUrl(pinned); updateExpansion(); }
+        else pinItem();
+      });
+      details.addEventListener('click', event => {
+        if ((event.target as Element).closest('a, button')) return;
+        if (pinned !== item.slug) pinItem();
       });
       layer.append(element);
       const label = { item, angle, position, element, button, details, width: 210, height: 44, detailHeight: 260 };
@@ -260,6 +324,37 @@ export function createItemLabels(
       measurements.observe(details);
       return label;
     });
+    narrowArcLayout = view === 'arc' && (host.clientWidth || 1100) <= 600;
+    if (narrowArcLayout) {
+      const anchors = labels.map(label => ({ x: label.position.x, y: label.position.y }));
+      const maxX = 3.9;
+      const minX = 3.65;
+      const minY = 1.65;
+      for (let pass = 0; pass < 28; pass++) {
+        for (let i = 0; i < labels.length; i++) {
+          for (let j = i + 1; j < labels.length; j++) {
+            const a = labels[i].position;
+            const b = labels[j].position;
+            const dx = a.x - b.x;
+            const dy = a.y - b.y;
+            if (Math.abs(dx) >= minX || Math.abs(dy) >= minY) continue;
+            const overlapX = minX - Math.abs(dx);
+            const overlapY = minY - Math.abs(dy);
+            const dirX = dx === 0 ? (i % 2 === 0 ? -1 : 1) : Math.sign(dx);
+            const dirY = dy === 0 ? (i < j ? 1 : -1) : Math.sign(dy);
+            const pushX = Math.min(overlapX * 0.55, 0.7);
+            const pushY = Math.min(overlapY * 0.35, 0.25);
+            a.x = THREE.MathUtils.clamp(a.x + dirX * pushX, center.x - maxX, center.x + maxX);
+            b.x = THREE.MathUtils.clamp(b.x - dirX * pushX, center.x - maxX, center.x + maxX);
+            a.y = THREE.MathUtils.clamp(a.y + dirY * pushY, anchors[i].y - 2.0, anchors[i].y + 2.0);
+            b.y = THREE.MathUtils.clamp(b.y - dirY * pushY, anchors[j].y - 2.0, anchors[j].y + 2.0);
+          }
+        }
+      }
+      for (const label of labels) {
+        label.element.dataset.worldY = String(label.position.y);
+      }
+    }
     setVerticalRange(
       Math.min(...labels.map(label => label.position.y)),
       Math.max(...labels.map(label => label.position.y)),
@@ -282,11 +377,39 @@ export function createItemLabels(
   function onKey(event: KeyboardEvent) {
     if (event.key === 'Escape') close();
   }
+  let outsideDown: { x: number; y: number } | null = null;
+  function isInsideActiveOrControl(target: EventTarget | null) {
+    return Boolean(
+      target
+      && 'closest' in target
+      && typeof target.closest === 'function'
+      && (target.closest('.iceberg-viewer__item.is-pinned')
+        || target.closest('.iceberg-viewer__view-selector')),
+    );
+  }
+  function onOutsidePointerDown(event: PointerEvent) {
+    if (!pinned || event.button > 0 || isInsideActiveOrControl(event.target)) {
+      outsideDown = null;
+      return;
+    }
+    outsideDown = { x: event.clientX, y: event.clientY };
+  }
+  function onOutsidePointerUp(event: PointerEvent) {
+    const down = outsideDown;
+    outsideDown = null;
+    if (!down || !pinned || isInsideActiveOrControl(event.target)) return;
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) < 6) close();
+  }
   // Finish initialization before attaching DOM, so a failed constructor (for
   // example ResizeObserver) cannot leave an unowned layer in the host.
   host.append(layer, status);
-  if (options.syncUrl) window.addEventListener('popstate', restoreUrl);
+  if (options.syncUrl) {
+    window.addEventListener('popstate', restoreUrl);
+    window.addEventListener('hashchange', restoreUrl);
+  }
   window.addEventListener('keydown', onKey);
+  document.addEventListener('pointerdown', onOutsidePointerDown, true);
+  document.addEventListener('pointerup', onOutsidePointerUp, true);
 
   return {
     focusPinned,
@@ -317,6 +440,7 @@ export function createItemLabels(
       rebuild();
     },
     update(camera: THREE.PerspectiveCamera, width: number, height: number) {
+      if (view === 'arc' && labels.length && (width <= 600) !== narrowArcLayout) rebuild(false);
       const resized = width !== lastWidth || height !== lastHeight;
       if (!dirty && !resized && lastMatrix.equals(camera.matrixWorld)) return;
       if (resized && labels.length) rebuildText();
@@ -352,11 +476,19 @@ export function createItemLabels(
         const halfCard = Math.min(320, width - 32) / 2;
         const cardX = THREE.MathUtils.clamp(x, halfCard + 16, width - halfCard - 16) - x;
         label.element.style.setProperty('--card-offset', `${cardX}px`);
+        const detailHeight = label.details.offsetHeight || label.detailHeight;
+        label.detailHeight = detailHeight;
+        const hostBounds = host.getBoundingClientRect();
+        const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+        const visibleTop = Math.max(12, 12 - hostBounds.top);
+        const visibleBottom = Math.min(height - 12, viewportHeight - hostBounds.top - 12);
         const nameTop = y - 16;
-        const belowTop = nameTop + label.height + 4;
-        const preferredTop = belowTop + label.detailHeight <= height - 12
-          ? belowTop : nameTop - label.detailHeight - 4;
-        const cardTop = THREE.MathUtils.clamp(preferredTop, 12, Math.max(12, height - label.detailHeight - 12));
+        const preferredTop = nameTop - 12;
+        const cardTop = THREE.MathUtils.clamp(
+          preferredTop,
+          visibleTop,
+          Math.max(visibleTop, visibleBottom - detailHeight),
+        );
         label.element.style.setProperty('--card-y', `${cardTop - nameTop}px`);
       }
     },
@@ -364,8 +496,13 @@ export function createItemLabels(
       measurements.disconnect();
       text.dispose();
       clearTimeout(leaveTimer);
-      if (options.syncUrl) window.removeEventListener('popstate', restoreUrl);
+      if (options.syncUrl) {
+        window.removeEventListener('popstate', restoreUrl);
+        window.removeEventListener('hashchange', restoreUrl);
+      }
       window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+      document.removeEventListener('pointerup', onOutsidePointerUp, true);
       layer.remove(); status.remove();
     },
   };

@@ -166,12 +166,17 @@ function initializeIceberg(
   loadingText.className = "iceberg-viewer__sr-only";
   loadingText.textContent = "Loading iceberg";
   loading.append(loadingBar, loadingText);
+  const fallbackElements = Array.from(host.children)
+    .filter((child): child is HTMLElement => child instanceof HTMLElement)
+    .map((child) => [child, child.hidden] as const);
+  for (const [child] of fallbackElements) child.hidden = true;
   host.append(canvas, hint, descentPrompt, loading);
   onCleanup(() => {
     canvas.remove();
     hint.remove();
     descentPrompt.remove();
     loading.remove();
+    for (const [child, wasHidden] of fallbackElements) child.hidden = wasHidden;
   });
 
   const viewSelector = options.viewSelector ? createViewSelector(view, setView) : undefined;
@@ -571,6 +576,7 @@ function initializeIceberg(
       initialFocusY,
       icebergBounds.min.y - halfViewHeight * 0.94,
       bottomLabelFocusY,
+      ...(itemPositions.length > 0 ? [Math.min(...itemPositions.map(position => position.y))] : []),
     );
     cameraRail.desiredY = preserveDepth
       ? THREE.MathUtils.lerp(cameraRail.maxY, cameraRail.minY, previousDepth)
@@ -620,7 +626,13 @@ function initializeIceberg(
     scene,
     options.items,
     (position, angle, instant) => {
-      const targetY = THREE.MathUtils.clamp(position.y, cameraRail.minY, cameraRail.maxY);
+      // Shift the camera slightly below the item so the label and its expanded
+      // details card sit centered in the viewport rather than near the bottom.
+      const targetY = THREE.MathUtils.clamp(
+        position.y - halfViewHeight * 0.22,
+        cameraRail.minY,
+        cameraRail.maxY,
+      );
       cameraRail.desiredY = targetY;
       const turn = Math.atan2(
         Math.sin(angle - cameraOrbit.yaw),
@@ -845,12 +857,14 @@ function initializeIceberg(
   const activityEvents = ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerout", "wheel", "keydown", "click", "focusin"];
   for (const event of activityEvents) host.addEventListener(event, wakeAnimation, { capture: true, passive: true });
   window.addEventListener("popstate", wakeAnimation);
+  window.addEventListener("hashchange", wakeAnimation);
   // Asset completion can change the scene after an unusually slow load.
   void ready.then(wakeAnimation, () => {});
   onCleanup(() => {
     animation?.dispose();
     for (const event of activityEvents) host.removeEventListener(event, wakeAnimation, true);
     window.removeEventListener("popstate", wakeAnimation);
+    window.removeEventListener("hashchange", wakeAnimation);
   });
 
   return { ready, dispose, availableViews: icebergViews, get view() { return view; }, setView };

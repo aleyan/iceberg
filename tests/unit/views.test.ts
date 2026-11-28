@@ -5,7 +5,7 @@ import { assertView, constrainYaw, icebergViews, placeFrontLabels } from '../../
 import { parseItems } from '../../src/item-data';
 
 // Exercise real label DOM and navigation without a GPU or font rasterizer.
-mock.module('../../src/item-text.js', () => ({ createItemText: () => ({ rebuild() {}, resize() {}, dispose() {} }) }));
+mock.module('../../src/item-text.js', () => ({ createItemText: () => ({ rebuild() {}, setHiddenIndex() {}, resize() {}, dispose() {} }) }));
 const { createItemLabels } = await import('../../src/item-labels');
 const items = parseItems(await Bun.file(new URL('../../demo/items.toml', import.meta.url)).text());
 let cleanup = () => {};
@@ -29,6 +29,36 @@ function mount(view: 'orbit' | 'arc' | 'list', syncUrl = false) {
   cleanup = () => { labels.dispose(); dom.window.close(); };
   return { host, labels, navigate, dom, range };
 }
+
+test('clicking a hovered preview card pins the item, shows a permalink, and closes when clicking outside', () => {
+  const { host, dom } = mount('orbit', true);
+  dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+  const item = items[1];
+  const card = host.querySelector<HTMLElement>(`[data-slug="${item.slug}"]`)!;
+  const details = card.querySelector<HTMLElement>('.iceberg-viewer__item-details')!;
+  const title = card.querySelector<HTMLElement>('.iceberg-viewer__item-detail-title')!;
+  const permalink = card.querySelector<HTMLAnchorElement>('.iceberg-viewer__item-permalink')!;
+  expect(permalink.getAttribute('href')).toBe(`#${item.slug}`);
+  expect(card.querySelector('.iceberg-viewer__item-close')).toBeNull();
+  const writeText = mock(async () => {});
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText } }, configurable: true });
+  permalink.click();
+  expect(writeText).toHaveBeenCalledWith(`https://example.com/#${item.slug}`);
+  card.dispatchEvent(new dom.window.Event('pointerenter'));
+  expect(details.hidden).toBe(false);
+  expect(card.classList.contains('is-pinned')).toBe(false);
+  title.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  expect(card.classList.contains('is-pinned')).toBe(true);
+  expect(dom.window.location.hash).toBe(`#${item.slug}`);
+  // Dragging outside should keep the item pinned; clicking outside should close it.
+  dom.window.document.dispatchEvent(new dom.window.MouseEvent('pointerdown', { clientX: 10, clientY: 10 }));
+  dom.window.document.dispatchEvent(new dom.window.MouseEvent('pointerup', { clientX: 40, clientY: 10 }));
+  expect(card.classList.contains('is-pinned')).toBe(true);
+  dom.window.document.dispatchEvent(new dom.window.MouseEvent('pointerdown', { clientX: 10, clientY: 10 }));
+  dom.window.document.dispatchEvent(new dom.window.MouseEvent('pointerup', { clientX: 12, clientY: 11 }));
+  expect(card.classList.contains('is-pinned')).toBe(false);
+  expect(dom.window.location.hash).toBe('');
+});
 
 test('exposes three modes and constrains large positive and negative rotations', () => {
   expect(icebergViews).toEqual(['orbit', 'arc', 'list']);

@@ -155,7 +155,6 @@
 
 .iceberg-viewer__item-name:focus-visible,
 .iceberg-viewer__item-details a:focus-visible,
-.iceberg-viewer__item-close:focus-visible,
 .iceberg-viewer__canvas:focus-visible {
   border-radius: 5px;
   outline: 2px solid #a3ebff;
@@ -164,6 +163,10 @@
 
 .iceberg-viewer__item.is-expanded {
   z-index: 10;
+}
+
+.iceberg-viewer__item.is-expanded:not(.is-pinned) .iceberg-viewer__item-details {
+  cursor: pointer;
 }
 
 .iceberg-viewer__item-details {
@@ -219,14 +222,32 @@
   text-underline-offset: 4px;
 }
 
-.iceberg-viewer__item-close {
-  padding: 6px 0 6px 12px;
+.iceberg-viewer__item-footer a.iceberg-viewer__item-permalink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
   color: #a8bacb;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.iceberg-viewer__item-footer a.iceberg-viewer__item-permalink:hover,
+.iceberg-viewer__item-footer a.iceberg-viewer__item-permalink:focus-visible {
+  color: #e7f2f8;
+}
+
+.iceberg-viewer__item-footer a.iceberg-viewer__item-permalink.is-copied {
+  color: #8ee1ff;
+}
+
+.iceberg-viewer__item-permalink-check,
+.iceberg-viewer__item-permalink.is-copied .iceberg-viewer__item-permalink-icon {
+  display: none;
+}
+
+.iceberg-viewer__item-permalink.is-copied .iceberg-viewer__item-permalink-check {
+  display: block;
 }
 
 .iceberg-viewer__item-status {
@@ -302,6 +323,17 @@
   .iceberg-viewer__item {
     width: var(--iceberg-item-width, 160px);
     margin-left: calc(var(--iceberg-item-width, 160px) / -2);
+  }
+
+  .iceberg-viewer[data-iceberg-view="arc"] .iceberg-viewer__item {
+    width: var(--iceberg-item-width, 122px);
+    margin-left: calc(var(--iceberg-item-width, 122px) / -2);
+  }
+
+  .iceberg-viewer[data-iceberg-view="arc"] .iceberg-viewer__item-name {
+    padding: 4px;
+    font-size: 11.5px;
+    line-height: 1.25;
   }
 
   .iceberg-viewer__item-name {

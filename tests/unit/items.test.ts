@@ -53,9 +53,11 @@ test('rejects duplicates and unsafe source links', () => {
   expect(() => parseItems(source.replace(/url = "[^"]+"/, 'url = "javascript:alert(1)"'))).toThrow('HTTP(S)');
 });
 
-test('supports named and bare item query arguments without confusing scene options', () => {
+test('supports named, bare, and hash item arguments without confusing scene options', () => {
   const known = new Set(items.map(item => item.slug)), slug = items[0].slug;
   expect(slugFromQuery(`?item=${slug}&still=1`, known)).toBe(slug);
   expect(slugFromQuery(`?${slug}`, known)).toBe(slug);
-  expect(slugFromQuery('?overview&still=1', known)).toBe(null);
+  expect(slugFromQuery('', known, `#${slug}`)).toBe(slug);
+  expect(slugFromQuery('?overview&still=1', known, '#unknown-slug')).toBe(null);
+  expect(slugFromQuery('', known, '#%E0%A4%A')).toBe(null);
 });
