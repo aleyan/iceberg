@@ -245,6 +245,7 @@ test('native touch swipes over descriptions and taps remain usable', async ({ pa
   await settle(page);
   await noScrollbars(page);
   await selectItem(page);
+  expect(await labelY(page, 'entry-56'), 'reopening the link recenters the item after a swipe').toBeCloseTo(before, 0);
   await page.touchscreen.tap(10, 10);
   await expect(page.locator('.is-pinned')).toHaveCount(0);
 });

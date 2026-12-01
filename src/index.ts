@@ -624,6 +624,8 @@ function initializeIceberg(
     scene,
     options.items,
     (position, angle, instant) => {
+      // A deep link takes over the camera even while a swipe is coasting.
+      touchInertiaActive = false;
       // Shift the camera slightly below the item so the label and its expanded
       // details card sit centered in the viewport rather than near the bottom.
       const targetY = THREE.MathUtils.clamp(
